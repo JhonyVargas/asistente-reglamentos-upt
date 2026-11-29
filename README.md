@@ -10,7 +10,7 @@ el artículo y la página exacta** en que se basa cada respuesta. Construido y d
 
 | | |
 |---|---|
-| 🚀 Demo | `https://asistente-reglamentos-upt.onrender.com` _(la primera visita tarda ~1 minuto en despertar)_ |
+| 🚀 Demo | [asistente-reglamentos-upt.onrender.com](https://asistente-reglamentos-upt.onrender.com) _(si estuvo inactiva, la primera visita tarda ~1 minuto en despertar)_ |
 | 📝 Artículos | _(enlaces de Medium / Dev.to / Hashnode de cada integrante)_ |
 | 🎬 Video | _(enlace del video)_ |
 
