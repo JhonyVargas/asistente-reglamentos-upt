@@ -1,0 +1,11 @@
+# PyTorch solo-CPU: evita descargar ~2 GB de librerías CUDA en Linux (GitHub Actions y Hugging Face).
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+anthropic==2.14.0
+faiss-cpu==1.16.0
+gradio==6.32.0
+huggingface_hub==2.5.0
+numpy==2.4.6
+pypdf==7.2.0
+rank-bm25==0.2.2
+sentence-transformers==6.3.0
