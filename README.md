@@ -12,7 +12,7 @@ el artículo y la página exacta** en que se basa cada respuesta. Construido y d
 |---|---|
 | 🚀 Demo | [asistente-reglamentos-upt.onrender.com](https://asistente-reglamentos-upt.onrender.com) _(si estuvo inactiva, la primera visita tarda ~1 minuto en despertar)_ |
 | 📝 Artículos | [Construimos un asistente RAG para los reglamentos de nuestra universidad (Dev.to)](https://dev.to/jhonyvargas/construimos-un-asistente-rag-para-los-reglamentos-de-nuestra-universidad-y-lo-desplegamos-gratis-1cac) |
-| 🎬 Video | _(enlace del video)_ |
+| 🎬 Video | [youtu.be/0GH_oslqiIU](https://youtu.be/0GH_oslqiIU) |
 
 ## ¿Qué es RAG y por qué aquí?
 
