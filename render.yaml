@@ -1,0 +1,21 @@
+# Blueprint de Render: define el servicio web gratuito de la app.
+# En Render: New > Blueprint > conecta este repositorio. Te pedirá el valor de GEMINI_API_KEY.
+services:
+  - type: web
+    name: asistente-reglamentos-upt
+    runtime: python
+    plan: free
+    region: virginia
+    # El índice (fragmentos + embeddings) se construye durante el build, con la API key de Render.
+    buildCommand: pip install -r requirements.txt && python -m rag.ingest
+    startCommand: python app.py
+    healthCheckPath: /
+    # Los despliegues los dispara GitHub Actions (deploy hook) solo si pasan las pruebas.
+    autoDeployTrigger: "off"
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GRADIO_ANALYTICS_ENABLED
+        value: "False"

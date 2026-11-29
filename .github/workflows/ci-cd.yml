@@ -32,39 +32,33 @@ jobs:
         run: pytest -q
 
   deploy:
-    name: Desplegar en Hugging Face Spaces
-    needs: test
-    # Solo en main y solo si ya se configuró el Space (variable del repositorio HF_SPACE_ID).
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.HF_SPACE_ID != ''
+    name: Desplegar en Render
+    needs: test # solo se despliega si pasan el lint y las pruebas
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment:
-      name: huggingface
-      url: https://huggingface.co/spaces/${{ vars.HF_SPACE_ID }}
     steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.11"
-          cache: pip
-
-      - name: Instalar dependencias
-        run: pip install -r requirements.txt
-
-      - name: Caché del modelo de embeddings
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/huggingface
-          key: hf-models-multilingual-e5-small
-
-      - name: Construir el índice vectorial
-        run: python -m rag.ingest --rebuild
-
-      - name: Publicar en el Space
+      - name: Disparar el despliegue (deploy hook)
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_SPACE_ID: ${{ vars.HF_SPACE_ID }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
-          CLAUDE_EFFORT: ${{ vars.CLAUDE_EFFORT }}
-        run: python scripts/deploy_hf.py
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::notice::Falta el secret RENDER_DEPLOY_HOOK_URL: se omite el despliegue."
+            exit 0
+          fi
+          curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK_URL"
+
+      - name: Prueba de humo (la app responde)
+        if: vars.RENDER_APP_URL != ''
+        env:
+          APP_URL: ${{ vars.RENDER_APP_URL }}
+        run: |
+          # El plan gratuito tarda en construir y "despertar" la app: se reintenta hasta ~15 minutos.
+          sleep 60
+          for i in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$APP_URL" || true)
+            echo "Intento $i: HTTP $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "::error::La app no respondió en $APP_URL"
+          exit 1

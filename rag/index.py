@@ -2,6 +2,7 @@
 
 El índice se guarda en disco (index/) junto con un "manifest" que registra el modelo de
 embeddings y el hash de cada PDF. Si algo cambia, se reconstruye automáticamente.
+Sin modelo de embeddings (sin API key) se construye solo el índice léxico.
 """
 
 from __future__ import annotations
@@ -27,14 +28,16 @@ VECTORS_FILE = "vectors.npy"
 
 
 class KnowledgeBase:
-    def __init__(self, chunks: list[Chunk], vectors: np.ndarray):
-        if len(chunks) != len(vectors):
+    def __init__(self, chunks: list[Chunk], vectors: np.ndarray | None):
+        if vectors is not None and len(chunks) != len(vectors):
             raise ValueError("Cada fragmento necesita exactamente un vector")
         self.chunks = chunks
-        self.vectors = np.ascontiguousarray(vectors, dtype="float32")
-        # IndexFlatIP: búsqueda exacta por producto interno (= coseno, porque los vectores están normalizados).
-        self.vector_index = faiss.IndexFlatIP(self.vectors.shape[1])
-        self.vector_index.add(self.vectors)
+        self.vectors = None if vectors is None else np.ascontiguousarray(vectors, dtype="float32")
+        self.vector_index = None
+        if self.vectors is not None:
+            # IndexFlatIP: búsqueda exacta por producto interno (= coseno, porque los vectores están normalizados).
+            self.vector_index = faiss.IndexFlatIP(self.vectors.shape[1])
+            self.vector_index.add(self.vectors)
         self.bm25 = BM25Okapi([tokenize(chunk.to_embedding_text()) for chunk in chunks])
 
     def __len__(self) -> int:
@@ -42,7 +45,11 @@ class KnowledgeBase:
 
     def save(self, directory: Path, manifest: dict) -> None:
         directory.mkdir(parents=True, exist_ok=True)
-        np.save(directory / VECTORS_FILE, self.vectors)
+        vectors_path = directory / VECTORS_FILE
+        if self.vectors is not None:
+            np.save(vectors_path, self.vectors)
+        elif vectors_path.exists():
+            vectors_path.unlink()
         with open(directory / CHUNKS_FILE, "w", encoding="utf-8") as f:
             json.dump([asdict(chunk) for chunk in self.chunks], f, ensure_ascii=False, indent=1)
         with open(directory / MANIFEST_FILE, "w", encoding="utf-8") as f:
@@ -52,20 +59,21 @@ class KnowledgeBase:
     def load(cls, directory: Path) -> KnowledgeBase:
         with open(directory / CHUNKS_FILE, encoding="utf-8") as f:
             chunks = [Chunk(**entry) for entry in json.load(f)]
-        return cls(chunks, np.load(directory / VECTORS_FILE))
+        vectors_path = directory / VECTORS_FILE
+        return cls(chunks, np.load(vectors_path) if vectors_path.exists() else None)
 
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def corpus_fingerprint(catalog: list[DocInfo], model_name: str) -> dict:
-    return {"embedding_model": model_name, "documents": {doc.file: _sha256(doc.path) for doc in catalog}}
+def corpus_fingerprint(catalog: list[DocInfo], embedder_name: str | None) -> dict:
+    return {"embedding_model": embedder_name, "documents": {doc.file: _sha256(doc.path) for doc in catalog}}
 
 
-def build_knowledge_base(catalog: list[DocInfo], embedder: Embedder) -> KnowledgeBase:
+def build_knowledge_base(catalog: list[DocInfo], embedder: Embedder | None) -> KnowledgeBase:
     chunks = [chunk for doc in catalog for chunk in chunk_document(doc)]
-    vectors = embedder.embed_passages([chunk.to_embedding_text() for chunk in chunks])
+    vectors = embedder.embed_passages([chunk.to_embedding_text() for chunk in chunks]) if embedder else None
     return KnowledgeBase(chunks, vectors)
 
 
@@ -78,13 +86,13 @@ def read_manifest(directory: Path = INDEX_DIR) -> dict | None:
 
 
 def load_or_build(
-    embedder: Embedder,
+    embedder: Embedder | None,
     catalog: list[DocInfo] | None = None,
     directory: Path = INDEX_DIR,
     rebuild: bool = False,
 ) -> KnowledgeBase:
     catalog = catalog or load_catalog()
-    fingerprint = corpus_fingerprint(catalog, embedder.name)
+    fingerprint = corpus_fingerprint(catalog, embedder.name if embedder else None)
     manifest = read_manifest(directory)
     if not rebuild and manifest and manifest.get("fingerprint") == fingerprint:
         return KnowledgeBase.load(directory)
@@ -96,7 +104,7 @@ def load_or_build(
         {
             "fingerprint": fingerprint,
             "num_chunks": len(kb),
-            "dimensions": int(kb.vectors.shape[1]),
+            "dimensions": None if kb.vectors is None else int(kb.vectors.shape[1]),
             "build_seconds": round(time.perf_counter() - started, 1),
             "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         },

@@ -30,6 +30,26 @@ def test_multiple_queries_are_fused(small_kb, fake_embedder):
     assert hits[0].chunk.label == "Artículo 2"
 
 
+def test_bm25_only_when_there_are_no_vectors(small_kb):
+    kb = KnowledgeBase(small_kb.chunks, None)
+    hits = HybridRetriever(kb, None).search("desaprueben tres veces asignatura", k=2)
+    assert hits[0].chunk.label == "Artículo 1"
+    assert all(h.dense_rank is None and h.sparse_rank for h in hits)
+
+
+def test_falls_back_to_bm25_when_embeddings_fail(small_kb, fake_embedder):
+    from rag.embeddings import EmbeddingError
+
+    class BrokenEmbedder:
+        name = fake_embedder.name
+
+        def embed_query(self, text):
+            raise EmbeddingError("límite de uso")
+
+    hits = HybridRetriever(small_kb, BrokenEmbedder()).search("modalidad de admisión", k=2)
+    assert hits and all(h.dense_rank is None for h in hits)
+
+
 def test_save_and_load_roundtrip(small_kb, tmp_path):
     small_kb.save(tmp_path, {"fingerprint": {}})
     loaded = KnowledgeBase.load(tmp_path)

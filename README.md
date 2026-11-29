@@ -1,29 +1,16 @@
----
-title: Asistente de Reglamentos UPT
-emoji: 🎓
-colorFrom: blue
-colorTo: indigo
-sdk: gradio
-sdk_version: 6.32.0
-python_version: "3.11"
-app_file: app.py
-pinned: false
-license: mit
-short_description: RAG que responde dudas sobre los reglamentos de la UPT
----
-
 # 🎓 Asistente de Reglamentos UPT — una aplicación RAG
 
 Chat que responde preguntas sobre la normativa académica de la Universidad Privada de Tacna
 (matrícula, evaluación, admisión, derechos y deberes del estudiante) **citando el reglamento,
-el artículo y la página exacta** en que se basa cada respuesta.
+el artículo y la página exacta** en que se basa cada respuesta. Construido y desplegado
+**100 % con servicios gratuitos**.
 
 > Proyecto académico **no oficial** (Actividad Grupal 01 – Unidad 3: *Retrieval-Augmented Generation*).
 > No reemplaza la información oficial de la UPT.
 
 | | |
 |---|---|
-| 🚀 Demo | `https://huggingface.co/spaces/<usuario>/<space>` |
+| 🚀 Demo | `https://asistente-reglamentos-upt.onrender.com` _(la primera visita tarda ~1 minuto en despertar)_ |
 | 📝 Artículos | _(enlaces de Medium / Dev.to / Hashnode de cada integrante)_ |
 | 🎬 Video | _(enlace del video)_ |
 
@@ -41,16 +28,16 @@ Así la respuesta es verificable: cada afirmación lleva su referencia `[1]`, `[
 
 ```mermaid
 flowchart LR
-    subgraph Ingesta["Ingesta (GitHub Actions)"]
+    subgraph Ingesta["Ingesta (build en Render)"]
         A[PDF de reglamentos] --> B[Extracción de texto<br/>pypdf]
         B --> C[Limpieza y<br/>fragmentación por artículo]
-        C --> D[Embeddings<br/>multilingual-e5-small]
+        C --> D[Embeddings<br/>gemini-embedding-001]
         D --> E[(Índice FAISS<br/>+ BM25)]
     end
-    subgraph Consulta["Consulta (Hugging Face Space)"]
+    subgraph Consulta["Consulta (app web)"]
         Q[Pregunta] --> R[Búsqueda híbrida<br/>semántica + BM25 + RRF]
         E --> R
-        R --> G[Claude con citas]
+        R --> G[Gemini Flash-Lite<br/>responde citando]
         G --> S[Respuesta con fuentes]
     end
 ```
@@ -61,12 +48,28 @@ flowchart LR
 |---|---|---|
 | **Fragmentación por artículo** | Corta en cada "Artículo N" en lugar de cada N caracteres; guarda título, capítulo y páginas como metadatos. Los artículos largos se parten en ventanas con solapamiento. | [`rag/chunking.py`](rag/chunking.py) |
 | **Limpieza de PDF** | Quita encabezados y pies repetidos, páginas de índice y números de página; une líneas y palabras cortadas; tolera errores de OCR ("A rt. 6", "Alt. 8"). | [`rag/chunking.py`](rag/chunking.py) |
-| **Contexto en cada fragmento** | Se indexa `documento | sección | artículo` + texto, para que la búsqueda entienda de dónde viene cada fragmento. | [`rag/chunking.py`](rag/chunking.py) |
+| **Contexto en cada fragmento** | Se indexa `documento | sección | artículo` + texto, para que la búsqueda sepa de dónde viene cada fragmento. | [`rag/chunking.py`](rag/chunking.py) |
 | **Búsqueda híbrida + RRF** | Combina búsqueda semántica (entiende "jalar un curso" ≈ "desaprobar una asignatura") con BM25 (acierta en términos exactos) usando *Reciprocal Rank Fusion*. | [`rag/retriever.py`](rag/retriever.py) |
-| **Citas verificables** | Cada fragmento se envía a Claude como documento con citas activadas; la respuesta indica la frase exacta del reglamento que respalda cada afirmación. | [`rag/generator.py`](rag/generator.py) |
+| **Embeddings asimétricos** | Los fragmentos se indexan como `RETRIEVAL_DOCUMENT` y las preguntas como `RETRIEVAL_QUERY`. | [`rag/embeddings.py`](rag/embeddings.py) |
+| **Citas verificables** | Los fragmentos se numeran en el prompt y el modelo cita `[n]` tras cada afirmación; la app lista solo los fragmentos citados, con enlace a la página del PDF. | [`rag/generator.py`](rag/generator.py) |
 | **Preguntas de seguimiento** | En un "¿y si es la cuarta vez?" se busca también con la pregunta anterior. | [`rag/pipeline.py`](rag/pipeline.py) |
-| **Degradación elegante** | Sin API key, o si la API falla, la app sigue funcionando en *modo búsqueda* y muestra los artículos relevantes. | [`rag/pipeline.py`](rag/pipeline.py) |
+| **Degradación elegante** | Sin API key o si se agota el límite gratuito, la app sigue funcionando: busca con BM25 y muestra los artículos relevantes. | [`rag/pipeline.py`](rag/pipeline.py) |
 | **Índice reproducible** | Un *manifest* guarda el modelo de embeddings y el hash de cada PDF; si algo cambia, el índice se reconstruye solo. | [`rag/index.py`](rag/index.py) |
+
+## Todo gratis
+
+| Pieza | Servicio | Plan gratuito |
+|---|---|---|
+| Código | GitHub | Repositorio público |
+| CI/CD | GitHub Actions | Ilimitado en repositorios públicos |
+| Hosting | Render | 512 MB de RAM; se duerme tras 15 min sin visitas y despierta en ~1 min |
+| Embeddings y modelo de lenguaje | API de Gemini (Google AI Studio) | Sin tarjeta, con límites de uso por minuto y por día |
+
+¿Por qué embeddings por API y no un modelo local? Un modelo de embeddings local necesita PyTorch y
+más de 1 GB de RAM; con la API, la app completa usa unos **175 MB** y cabe en el plan gratuito de Render.
+
+> En el plan gratuito de Gemini, Google puede usar el contenido enviado para mejorar sus productos.
+> Aquí solo se envían reglamentos públicos y las preguntas de los usuarios.
 
 ## Stack
 
@@ -74,33 +77,33 @@ flowchart LR
 |---|---|
 | Lenguaje | Python 3.11 |
 | Extracción de PDF | `pypdf` |
-| Embeddings | `sentence-transformers` + `intfloat/multilingual-e5-small` (384 dimensiones, corre en CPU) |
+| Embeddings | `gemini-embedding-001` (768 dimensiones) vía SDK `google-genai` |
 | Índice vectorial | `faiss-cpu` (`IndexFlatIP`, similitud coseno) |
 | Búsqueda léxica | `rank-bm25` |
-| Modelo de lenguaje | Claude (`claude-opus-5-5`) vía SDK oficial `anthropic` |
+| Modelo de lenguaje | `gemini-3.5-flash-lite` vía SDK `google-genai` |
 | Interfaz | Gradio 6 |
 | CI/CD | GitHub Actions |
-| Hosting | Hugging Face Spaces |
+| Hosting | Render (Blueprint en [`render.yaml`](render.yaml)) |
 
 ## Estructura
 
 ```
-├── app.py                  # Interfaz Gradio (punto de entrada del Space)
+├── app.py                  # Interfaz Gradio (punto de entrada)
 ├── rag/
 │   ├── config.py           # Configuración por variables de entorno
 │   ├── chunking.py         # PDF → fragmentos por artículo
 │   ├── text.py             # Tokenización en español para BM25
-│   ├── embeddings.py       # Modelo de embeddings
+│   ├── embeddings.py       # Embeddings con la API de Gemini
 │   ├── index.py            # Índice FAISS + BM25, guardado y carga
 │   ├── retriever.py        # Búsqueda híbrida con RRF
-│   ├── generator.py        # Respuesta con Claude y citas
+│   ├── generator.py        # Respuesta con Gemini y citas
 │   ├── pipeline.py         # Orquestación del flujo RAG
 │   └── ingest.py           # CLI: python -m rag.ingest
 ├── data/
 │   ├── catalog.json        # Metadatos y URL oficial de cada reglamento
 │   └── docs/               # PDF de los reglamentos
-├── scripts/deploy_hf.py    # Publica la app en Hugging Face
 ├── tests/                  # Pruebas (pytest)
+├── render.yaml             # Definición del servicio en Render
 └── .github/workflows/ci-cd.yml
 ```
 
@@ -111,13 +114,13 @@ py -3.11 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements-dev.txt
 
-python -m rag.ingest                  # construye el índice (la primera vez descarga el modelo, ~470 MB)
-$env:ANTHROPIC_API_KEY = "sk-ant-..." # opcional: sin clave funciona en modo búsqueda
-python app.py                         # abre http://127.0.0.1:7860
+$env:GEMINI_API_KEY = "tu-clave"   # gratis en https://aistudio.google.com/apikey (sin ella: modo búsqueda)
+python -m rag.ingest                # construye el índice
+python app.py                       # abre http://127.0.0.1:7860
 ```
 
-Variables opcionales: `CLAUDE_MODEL` (por defecto `claude-opus-5-5`), `CLAUDE_EFFORT`
-(`low` | `medium` | `high`; por defecto `medium`), `RAG_TOP_K` (fragmentos recuperados, por defecto 6).
+Variables opcionales: `GEMINI_MODEL` (por defecto `gemini-3.5-flash-lite`) y `RAG_TOP_K`
+(fragmentos recuperados, por defecto 6).
 
 ## Pruebas
 
@@ -126,27 +129,31 @@ ruff check .
 pytest -q
 ```
 
-Las pruebas usan un modelo de embeddings falso y un cliente de Claude simulado: corren en segundos,
-sin descargar modelos ni gastar llamadas a la API.
+Las pruebas usan embeddings falsos y un cliente de Gemini simulado: corren en segundos, sin red y
+sin gastar cuota de la API.
 
 ## Despliegue automático (CI/CD)
 
 Cada `push` a `main` ejecuta [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml):
 
 1. **Lint y pruebas**: `ruff` + `pytest`. Si algo falla, no se despliega.
-2. **Construir el índice**: `python -m rag.ingest --rebuild` (con caché del modelo de embeddings).
-3. **Publicar**: [`scripts/deploy_hf.py`](scripts/deploy_hf.py) crea el Space si no existe, guarda la API key
-   como *secret* y sube el código, los PDF y el índice.
+2. **Despliegue**: llama al *deploy hook* de Render, que instala dependencias, construye el índice
+   (`python -m rag.ingest`) y publica la nueva versión. Render no despliega por su cuenta
+   (`autoDeployTrigger: "off"`): solo lo hace cuando GitHub Actions lo aprueba.
+3. **Prueba de humo**: espera a que la app responda en su URL pública.
 
-Configuración única en GitHub (**Settings → Secrets and variables → Actions**):
+Configuración inicial (una sola vez):
 
-| Tipo | Nombre | Valor |
-|---|---|---|
-| Secret | `HF_TOKEN` | Token de Hugging Face con permiso **Write** ([crear aquí](https://huggingface.co/settings/tokens)) |
-| Secret | `ANTHROPIC_API_KEY` | API key de Claude (opcional; sin ella el Space funciona en modo búsqueda) |
-| Variable | `HF_SPACE_ID` | `tu-usuario-hf/asistente-reglamentos-upt` |
+1. **API key de Gemini**: créala gratis en [Google AI Studio](https://aistudio.google.com/apikey).
+2. **Render**: entra con tu cuenta de GitHub en [render.com](https://render.com) → **New → Blueprint** →
+   elige este repositorio → pega la `GEMINI_API_KEY` cuando la pida → **Apply**.
+3. **Deploy hook**: en Render, abre el servicio → **Settings → Deploy Hook** → copia la URL y guárdala en GitHub:
+   ```powershell
+   gh secret set RENDER_DEPLOY_HOOK_URL
+   gh variable set RENDER_APP_URL --body "https://asistente-reglamentos-upt.onrender.com"
+   ```
 
-Mientras `HF_SPACE_ID` no exista, el workflow solo ejecuta las pruebas.
+Mientras falte el secret `RENDER_DEPLOY_HOOK_URL`, el workflow solo ejecuta las pruebas.
 
 ## Documentos indexados
 
@@ -164,7 +171,10 @@ Para agregar un reglamento: copia el PDF a `data/docs/`, añádelo a `data/catal
 - El Reglamento del Estudiante 2018 es un escaneo con OCR: los artículos 12 y 13 quedaron ilegibles y
   su contenido aparece dentro del artículo 11.
 - Se usan las versiones publicadas en el portal de la UPT; alguna puede haber sido actualizada después.
-- Si dos reglamentos se contradicen, el asistente lo indica y prioriza el más reciente.
+- El plan gratuito de Gemini limita las consultas por minuto y por día; al agotarse, la app responde en
+  modo búsqueda hasta que se renueve la cuota.
+- En el plan gratuito de Render la app se duerme tras 15 minutos sin visitas: la primera consulta
+  después de eso tarda alrededor de un minuto.
 
 ## Equipo
 
@@ -172,8 +182,8 @@ Para agregar un reglamento: copia el PDF a `data/docs/`, añádelo a `data/catal
 |---|---|
 | _Nombre 1_ | Qué es RAG y cómo preparar los documentos (extracción y fragmentación por artículo) |
 | _Nombre 2_ | Embeddings, FAISS y búsqueda híbrida con BM25 + RRF |
-| _Nombre 3_ | Generación con Claude: prompt, citas verificables y modo degradado |
-| _Nombre 4_ | CI/CD con GitHub Actions y despliegue en Hugging Face Spaces |
+| _Nombre 3_ | Generación con Gemini: prompt, citas verificables y modo degradado |
+| _Nombre 4_ | CI/CD con GitHub Actions y despliegue gratuito en Render |
 
 ## Licencia
 

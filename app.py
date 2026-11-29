@@ -1,8 +1,9 @@
-"""Interfaz web (Gradio). Es el punto de entrada de la app en Hugging Face Spaces."""
+"""Interfaz web (Gradio). Es el punto de entrada de la app (en Render: `python app.py`)."""
 
 from __future__ import annotations
 
 import logging
+import os
 
 import gradio as gr
 
@@ -73,4 +74,10 @@ with gr.Blocks(title="Asistente de Reglamentos UPT", fill_height=True) as demo:
 
 
 if __name__ == "__main__":
-    demo.launch(theme=gr.themes.Soft())
+    # Render indica el puerto en la variable PORT y exige escuchar en 0.0.0.0; en local, solo en esta máquina.
+    port = os.getenv("PORT")
+    demo.launch(
+        server_name="0.0.0.0" if port else "127.0.0.1",
+        server_port=int(port or 7860),
+        theme=gr.themes.Soft(),
+    )

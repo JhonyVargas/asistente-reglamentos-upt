@@ -13,13 +13,11 @@ DOCS_DIR = DATA_DIR / "docs"
 CATALOG_PATH = DATA_DIR / "catalog.json"
 INDEX_DIR = Path(os.getenv("RAG_INDEX_DIR", ROOT_DIR / "index"))
 
-# Modelo de embeddings multilingüe (español incluido) que corre bien en CPU.
-EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small")
-
-# Modelo de lenguaje (Claude). Se puede cambiar sin tocar código.
-CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
-CLAUDE_EFFORT = os.getenv("CLAUDE_EFFORT", "medium")  # low | medium | high | xhigh | max
-CLAUDE_MAX_TOKENS = int(os.getenv("CLAUDE_MAX_TOKENS", "64000"))
+# API de Gemini (plan gratuito): embeddings para la búsqueda semántica y modelo para redactar respuestas.
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
+EMBEDDING_DIMENSIONS = int(os.getenv("EMBEDDING_DIMENSIONS", "768"))
+GENERATION_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GENERATION_TEMPERATURE = float(os.getenv("GEMINI_TEMPERATURE", "0.2"))
 
 # Recuperación
 TOP_K = int(os.getenv("RAG_TOP_K", "6"))
@@ -47,6 +45,6 @@ def load_catalog(path: Path = CATALOG_PATH) -> list[DocInfo]:
         return [DocInfo(**entry) for entry in json.load(f)]
 
 
-def has_llm_credentials() -> bool:
-    """True si hay credenciales para llamar a Claude (si no, la app funciona en modo solo-búsqueda)."""
-    return bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN"))
+def has_gemini_key() -> bool:
+    """True si hay una API key de Gemini (si no, la app funciona en modo búsqueda solo con BM25)."""
+    return bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))

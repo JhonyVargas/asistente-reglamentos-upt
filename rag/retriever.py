@@ -4,10 +4,12 @@
 - BM25 acierta en términos exactos: números de artículo, siglas, nombres de trámites.
 - Reciprocal Rank Fusion (RRF) combina ambos rankings sin tener que calibrar sus puntajes:
   score(d) = Σ 1 / (k + rank_i(d))
+Si la búsqueda semántica no está disponible (sin API key o la API falla), se usa solo BM25.
 """
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -15,9 +17,11 @@ import numpy as np
 
 from .chunking import Chunk
 from .config import TOP_K
-from .embeddings import Embedder
+from .embeddings import Embedder, EmbeddingError
 from .index import KnowledgeBase
 from .text import tokenize
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -30,11 +34,15 @@ class Hit:
 
 
 class HybridRetriever:
-    def __init__(self, kb: KnowledgeBase, embedder: Embedder, rrf_k: int = 60, candidates: int = 30):
+    def __init__(self, kb: KnowledgeBase, embedder: Embedder | None, rrf_k: int = 60, candidates: int = 30):
         self.kb = kb
         self.embedder = embedder
         self.rrf_k = rrf_k
         self.candidates = candidates
+
+    @property
+    def semantic_enabled(self) -> bool:
+        return self.kb.vector_index is not None and self.embedder is not None
 
     def search(self, queries: str | list[str], k: int = TOP_K, doc_ids: set[str] | None = None) -> list[Hit]:
         """Busca con una o varias consultas y devuelve los k mejores fragmentos fusionados."""
@@ -42,6 +50,7 @@ class HybridRetriever:
             queries = [queries]
         chunks = self.kb.chunks
         allowed = np.array([not doc_ids or chunk.doc_id in doc_ids for chunk in chunks])
+        use_semantic = self.semantic_enabled
 
         fused: dict[int, float] = defaultdict(float)
         dense_rank: dict[int, int] = {}
@@ -50,13 +59,19 @@ class HybridRetriever:
 
         for query in queries:
             # 1) Semántica: FAISS devuelve todos los fragmentos ordenados por similitud.
-            query_vector = self.embedder.embed_query(query)[None, :]
-            scores, ids = self.kb.vector_index.search(query_vector, len(chunks))
-            dense = [(int(i), float(s)) for i, s in zip(ids[0], scores[0], strict=True) if i >= 0 and allowed[i]]
-            for rank, (i, score) in enumerate(dense[: self.candidates], start=1):
-                fused[i] += 1 / (self.rrf_k + rank)
-                dense_rank[i] = min(rank, dense_rank.get(i, rank))
-                similarity[i] = max(score, similarity.get(i, score))
+            if use_semantic:
+                try:
+                    query_vector = self.embedder.embed_query(query)[None, :]
+                except EmbeddingError as exc:
+                    log.warning("Búsqueda semántica no disponible, sigo solo con BM25: %s", exc)
+                    use_semantic = False
+            if use_semantic:
+                scores, ids = self.kb.vector_index.search(query_vector, len(chunks))
+                dense = [(int(i), float(s)) for i, s in zip(ids[0], scores[0], strict=True) if i >= 0 and allowed[i]]
+                for rank, (i, score) in enumerate(dense[: self.candidates], start=1):
+                    fused[i] += 1 / (self.rrf_k + rank)
+                    dense_rank[i] = min(rank, dense_rank.get(i, rank))
+                    similarity[i] = max(score, similarity.get(i, score))
 
             # 2) Léxica: BM25 sobre los mismos fragmentos (solo los que comparten algún término).
             bm25_scores = self.kb.bm25.get_scores(tokenize(query))
