@@ -81,7 +81,7 @@ más de 1 GB de RAM; con la API, la app completa usa unos **175 MB** y cabe en e
 | Índice vectorial | `faiss-cpu` (`IndexFlatIP`, similitud coseno) |
 | Búsqueda léxica | `rank-bm25` |
 | Modelo de lenguaje | `gemini-3.5-flash-lite` vía SDK `google-genai` |
-| Interfaz | Gradio 6 |
+| Interfaz | Gradio 6 con tema propio: barra lateral, sugerencias y panel de fragmentos recuperados |
 | CI/CD | GitHub Actions |
 | Hosting | Render (Blueprint en [`render.yaml`](render.yaml)) |
 
@@ -121,6 +121,17 @@ python app.py                       # usa el índice de index/ y abre http://127
 
 Variables opcionales: `GEMINI_MODEL` (por defecto `gemini-3.5-flash-lite`) y `RAG_TOP_K`
 (fragmentos recuperados, por defecto 6).
+
+### Usar la app desde código
+
+La app expone un endpoint de API, `/preguntar`, que devuelve la respuesta en Markdown con sus fuentes:
+
+```python
+from gradio_client import Client
+
+client = Client("https://asistente-reglamentos-upt.onrender.com/")
+print(client.predict("¿Cuántos créditos puedo llevar como máximo?", "Todos los reglamentos", api_name="/preguntar"))
+```
 
 ## Pruebas
 

@@ -92,6 +92,11 @@ class RAGPipeline:
         return cls(HybridRetriever(kb, embedder), generator, catalog)
 
     @property
+    def status_label(self) -> str:
+        """Texto corto para el indicador de estado de la interfaz."""
+        return "En línea · Gemini" if self.generator else "Modo búsqueda"
+
+    @property
     def mode_description(self) -> str:
         if self.generator:
             return f"🟢 **Modo completo**: búsqueda híbrida + Gemini (`{self.generator.model}`)"

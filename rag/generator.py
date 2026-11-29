@@ -61,15 +61,16 @@ class Answer:
         if not self.sources:
             return self.text
         doc_urls = doc_urls or {}
-        lines = [self.text, "", "---", "**Fuentes**"]
+        lines = [self.text, "", "---", "**Fuentes**", ""]
         for source in self.sources:
             chunk = source.hit.chunk
             url = doc_urls.get(chunk.doc_id)
-            link = f" · [ver PDF]({url}#page={chunk.page_start})" if url else ""
-            lines.append(f"{source.number}. **{chunk.doc_title} — {chunk.label}** ({chunk.pages}){link}")
+            link = f" · [Abrir PDF ↗]({url}#page={chunk.page_start})" if url else ""
+            lines.append(f"**[{source.number}]** {chunk.doc_title} · **{chunk.label}** · {chunk.pages}{link}")
             for quote in source.quotes[:3]:
-                lines.append(f"   > {textwrap.shorten(quote, 400, placeholder=' …')}")
-        return "\n".join(lines)
+                lines.append(f"> {textwrap.shorten(quote, 280, placeholder=' …')}")
+            lines.append("")
+        return "\n".join(lines).rstrip()
 
 
 def build_prompt(question: str, hits: Sequence[Hit]) -> str:
