@@ -9,9 +9,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Índice generado (lo construye GitHub Actions en cada despliegue)
-index/
-
 # Gradio
 .gradio/
 flagged/

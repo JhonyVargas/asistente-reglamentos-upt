@@ -28,7 +28,7 @@ Así la respuesta es verificable: cada afirmación lleva su referencia `[1]`, `[
 
 ```mermaid
 flowchart LR
-    subgraph Ingesta["Ingesta (build en Render)"]
+    subgraph Ingesta["Ingesta (una vez, se versiona en index/)"]
         A[PDF de reglamentos] --> B[Extracción de texto<br/>pypdf]
         B --> C[Limpieza y<br/>fragmentación por artículo]
         C --> D[Embeddings<br/>gemini-embedding-001]
@@ -54,7 +54,7 @@ flowchart LR
 | **Citas verificables** | Los fragmentos se numeran en el prompt y el modelo cita `[n]` tras cada afirmación; la app lista solo los fragmentos citados, con enlace a la página del PDF. | [`rag/generator.py`](rag/generator.py) |
 | **Preguntas de seguimiento** | En un "¿y si es la cuarta vez?" se busca también con la pregunta anterior. | [`rag/pipeline.py`](rag/pipeline.py) |
 | **Degradación elegante** | Sin API key o si se agota el límite gratuito, la app sigue funcionando: busca con BM25 y muestra los artículos relevantes. | [`rag/pipeline.py`](rag/pipeline.py) |
-| **Índice reproducible** | Un *manifest* guarda el modelo de embeddings y el hash de cada PDF; si algo cambia, el índice se reconstruye solo. | [`rag/index.py`](rag/index.py) |
+| **Índice versionado** | El índice se guarda en el repo con un *manifest* (modelo de embeddings, hash de cada PDF y del código de fragmentación). Solo se recalcula si algo cambia, y una prueba de CI avisa si quedó desactualizado: así ningún despliegue gasta cuota de la API. | [`rag/index.py`](rag/index.py) |
 
 ## Todo gratis
 
@@ -102,6 +102,7 @@ más de 1 GB de RAM; con la API, la app completa usa unos **175 MB** y cabe en e
 ├── data/
 │   ├── catalog.json        # Metadatos y URL oficial de cada reglamento
 │   └── docs/               # PDF de los reglamentos
+├── index/                  # Índice construido (fragmentos, vectores y manifest)
 ├── tests/                  # Pruebas (pytest)
 ├── render.yaml             # Definición del servicio en Render
 └── .github/workflows/ci-cd.yml
@@ -115,8 +116,7 @@ py -3.11 -m venv .venv
 pip install -r requirements-dev.txt
 
 $env:GEMINI_API_KEY = "tu-clave"   # gratis en https://aistudio.google.com/apikey (sin ella: modo búsqueda)
-python -m rag.ingest                # construye el índice
-python app.py                       # abre http://127.0.0.1:7860
+python app.py                       # usa el índice de index/ y abre http://127.0.0.1:7860
 ```
 
 Variables opcionales: `GEMINI_MODEL` (por defecto `gemini-3.5-flash-lite`) y `RAG_TOP_K`
@@ -137,9 +137,9 @@ sin gastar cuota de la API.
 Cada `push` a `main` ejecuta [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml):
 
 1. **Lint y pruebas**: `ruff` + `pytest`. Si algo falla, no se despliega.
-2. **Despliegue**: llama al *deploy hook* de Render, que instala dependencias, construye el índice
-   (`python -m rag.ingest`) y publica la nueva versión. Render no despliega por su cuenta
-   (`autoDeployTrigger: "off"`): solo lo hace cuando GitHub Actions lo aprueba.
+2. **Despliegue**: llama al *deploy hook* de Render, que instala dependencias, verifica el índice
+   (`python -m rag.ingest`, que solo recalcula si algo cambió) y publica la nueva versión. Render no
+   despliega por su cuenta (`autoDeployTrigger: "off"`): solo lo hace cuando GitHub Actions lo aprueba.
 3. **Prueba de humo**: espera a que la app responda en su URL pública.
 
 Configuración inicial (una sola vez):
@@ -164,7 +164,9 @@ Mientras falte el secret `RENDER_DEPLOY_HOOK_URL`, el workflow solo ejecuta las 
 | [Proceso de Admisión al Pregrado](https://www.upt.edu.pe/upt/sgc/assets/ckeditor/kcfinder/upload/files/REGLAMENTO_PROCESO_DE_ADMISION_PREGRADO_RES.473_2023_UPT_CU.pdf) (Res. 473-2023-UPT-CU) | 2023 | 91 |
 | [Reglamento General de la UPT](https://www.upt.edu.pe/upt/sgc/assets/ckeditor/kcfinder/upload/files/REGLAMENTO_GENERAL_UPT(3).pdf) (Res. 020-2015-UPT-CU) | 2015 | 259 |
 
-Para agregar un reglamento: copia el PDF a `data/docs/`, añádelo a `data/catalog.json` y haz push.
+Para agregar un reglamento: copia el PDF a `data/docs/`, añádelo a `data/catalog.json`, ejecuta
+`python -m rag.ingest` con tu `GEMINI_API_KEY` y haz commit de los cambios (incluida la carpeta `index/`).
+En el plan gratuito la reconstrucción tarda unos 5 minutos por el límite de solicitudes por minuto.
 
 ## Limitaciones conocidas
 

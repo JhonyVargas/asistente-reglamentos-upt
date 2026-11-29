@@ -67,8 +67,19 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _chunker_version() -> str:
+    """Hash del código que fragmenta: si cambia la forma de cortar, hay que recalcular los embeddings.
+    Se normalizan los saltos de línea para obtener el mismo hash en Windows (CRLF) y en Linux (LF)."""
+    source = (Path(__file__).parent / "chunking.py").read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(source).hexdigest()[:16]
+
+
 def corpus_fingerprint(catalog: list[DocInfo], embedder_name: str | None) -> dict:
-    return {"embedding_model": embedder_name, "documents": {doc.file: _sha256(doc.path) for doc in catalog}}
+    return {
+        "embedding_model": embedder_name,
+        "chunker": _chunker_version(),
+        "documents": {doc.file: _sha256(doc.path) for doc in catalog},
+    }
 
 
 def build_knowledge_base(catalog: list[DocInfo], embedder: Embedder | None) -> KnowledgeBase:

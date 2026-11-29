@@ -3,9 +3,24 @@
 import pytest
 
 from rag.chunking import chunk_document
-from rag.config import load_catalog
+from rag.config import INDEX_DIR, load_catalog
+from rag.embeddings import GeminiEmbedder
+from rag.index import KnowledgeBase, corpus_fingerprint, read_manifest
 
 CATALOG = load_catalog()
+
+
+def test_committed_index_is_up_to_date():
+    """El índice se versiona en el repo para no recalcular embeddings (y gastar cuota) en cada despliegue."""
+    manifest = read_manifest(INDEX_DIR)
+    assert manifest, "Falta index/: ejecuta `python -m rag.ingest` con GEMINI_API_KEY y haz commit de index/"
+    expected = corpus_fingerprint(CATALOG, GeminiEmbedder().name)
+    assert manifest["fingerprint"] == expected, (
+        "El índice está desactualizado (cambiaron los PDF, el catálogo o la fragmentación): "
+        "ejecuta `python -m rag.ingest` con GEMINI_API_KEY y haz commit de index/"
+    )
+    kb = KnowledgeBase.load(INDEX_DIR)
+    assert kb.vectors is not None and kb.vectors.shape == (manifest["num_chunks"], manifest["dimensions"])
 
 
 def test_catalog_files_exist():

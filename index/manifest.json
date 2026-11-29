@@ -1,0 +1,16 @@
+{
+  "fingerprint": {
+    "embedding_model": "gemini-embedding-001@768",
+    "chunker": "8e8ce392dd1195ce",
+    "documents": {
+      "reglamento_matricula_estudios_evaluacion.pdf": "3d6fb8dea27bed6955d4bddbe38533c74f365d3137b8fe7e81e397fe7c915905",
+      "reglamento_estudiante_2018.pdf": "a37d1f3c3f25ed6d6bca7c8a465df319406074f4617cb898db46502b92847a41",
+      "reglamento_admision_pregrado_2023.pdf": "0950d0745dc79bf8c0daa21f514a5cd65e759124a597430d8bb6f4f6444d0277",
+      "reglamento_general_upt.pdf": "90d6e9f2f9afedcbe584ec38cbf07c01cf1f9d2b7c24b24de794edea8993929b"
+    }
+  },
+  "num_chunks": 459,
+  "dimensions": 768,
+  "build_seconds": 266.7,
+  "built_at": "2026-11-29T21:08:15Z"
+}
